@@ -7,6 +7,9 @@ on:
       - main
       - master
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -32,10 +35,31 @@ jobs:
           chmod +x gradlew
           ./gradlew assembleDebug --stacktrace
 
-      - name: Upload APK
-        if: success()
+      - name: Find and rename APK
+        run: |
+          mkdir -p release
+          APK=$(find . -path "*/build/outputs/apk/debug/*.apk" -type f | head -n 1)
+          if [ -z "$APK" ]; then
+            echo "APK not found!"
+            exit 1
+          fi
+          cp "$APK" release/VirtualSoftKeys-debug.apk
+
+      - name: Upload Artifact
         uses: actions/upload-artifact@v4
         with:
           name: VirtualSoftKeys-APK
-          path: '**/build/outputs/apk/debug/*.apk'
+          path: release/*.apk
           if-no-files-found: error
+
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="build-${GITHUB_RUN_NUMBER}"
+
+          gh release create "$TAG" \
+            release/VirtualSoftKeys-debug.apk \
+            --title "VirtualSoftKeys Build ${GITHUB_RUN_NUMBER}" \
+            --notes "Automatic debug APK build from GitHub Actions." \
+            --target "$GITHUB_SHA"
